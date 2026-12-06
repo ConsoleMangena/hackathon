@@ -7,7 +7,15 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 
-const PORT = Number(process.env.PORT || 8787);
+// cPanel/Passenger can pass a socket path instead of a port number, so keep the
+// raw value and only convert it when it really is numeric.
+const RAW_PORT = process.env.PORT;
+const PORT =
+  RAW_PORT === undefined || RAW_PORT === ''
+    ? 8787
+    : /^\d+$/.test(RAW_PORT)
+      ? Number(RAW_PORT)
+      : RAW_PORT;
 const KEY = process.env.CAIMEX_API_KEY;
 const UPSTREAM = 'https://api.caimex.ai';
 const DIST = resolve(process.cwd(), 'dist');
@@ -129,5 +137,6 @@ createServer((req, res) => {
   }
   serveStatic(req, res);
 }).listen(PORT, () => {
-  console.log(`[server] http://localhost:${PORT}  (proxy: ${UPSTREAM}/v1/*)`);
+  const where = typeof PORT === 'number' ? `http://localhost:${PORT}` : `socket ${PORT}`;
+  console.log(`[server] ${where}  (proxy: ${UPSTREAM}/v1/*)`);
 });

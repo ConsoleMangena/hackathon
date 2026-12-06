@@ -250,6 +250,86 @@ otherwise you would edit text the checker never uses.
 Changes apply on the next check and survive a reload. *Back to sample policies* resets to the
 demo set.
 
+## Deploy on cPanel
+
+The whole backend is one Node process: it serves the built files and proxies the API. cPanel runs
+it through Passenger, under **Setup Node.js App** in the Software section.
+
+### Before you upload
+
+- The plan must offer **Setup Node.js App**. Without it, upload `dist/` on its own: the checker
+  works, only the AI review needs the proxy.
+- Use a **domain or subdomain root**. Built asset paths start with `/assets/…`, so the app cannot
+  live at `yourdomain.com/checker`.
+- **Never upload `.env`.** The key belongs in cPanel's environment variables, outside the web root.
+
+### What to upload
+
+Everything except `node_modules/`, `dist/`, `.git/`, `.env` and `*.zip`:
+
+```text
+index.html  package.json  package-lock.json  vite.config.js  server.mjs
+src/  data/  scripts/
+```
+
+Add `dist/` too if you build on your machine with `npm run build`; otherwise build it on the
+server in step 3.
+
+### Steps
+
+1. cPanel -> **Setup Node.js App** -> **Create application**.
+2. Fill in:
+
+   | Field | Value |
+   | --- | --- |
+   | Node.js version | 20 or newer if offered — the server itself needs 18+ |
+   | Application mode | Production |
+   | Application root | `hackathon` (the folder you uploaded into) |
+   | Application URL | your domain or subdomain |
+   | Application startup file | `server.mjs` |
+
+3. Install and build. With a terminal, use the `source …nodevenv…` line the panel prints, then:
+
+   ```bash
+   npm ci
+   npm run build
+   ```
+
+   Without a terminal: click **Run NPM Install** in the panel and upload the `dist/` folder built
+   on your machine.
+
+4. In **Environment variables**, add:
+
+   | Name | Value |
+   | --- | --- |
+   | `CAIMEX_API_KEY` | your workspace key |
+   | `VITE_CAIMEX_MODE` | `chat` (optional, only read while building) |
+
+5. **Restart** the application.
+
+`server.mjs` listens on the `PORT` Passenger gives it — a port number or a socket path — and
+falls back to 8787 when you run it locally.
+
+### Check it
+
+1. Open the application URL — the checker must load, no key involved.
+2. Connection card -> **Test connection** -> `Connected · 3 models available on this key`.
+3. Check claims, then Review with CAIMEX. `HTTP 402` means an empty workspace balance, not a
+   broken deploy.
+
+### Updating later
+
+Upload the changed files, run `npm run build` again (or upload the new `dist/`), then **Restart**.
+
+### When something is wrong
+
+| Symptom | Cause |
+| --- | --- |
+| 503 or a Passenger error page | wrong startup file, or the app crashed — read `stderr.log` in the app folder |
+| Blank page, `/assets/…` 404 | served from a subfolder instead of a domain or subdomain root |
+| `CAIMEX_API_KEY is not set` in the log | environment variable missing, or no restart since adding it |
+| `npm: command not found` | the virtualenv is not active — use the `source` line the panel prints |
+
 ## Tuning
 
 The thresholds live in `src/lib/engine.js`: `MIN_SUPPORT` (how close a clause must be) and
